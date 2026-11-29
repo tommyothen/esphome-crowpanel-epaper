@@ -143,10 +143,10 @@ void HOT CROWPANEL_FAST CrowPanelBase::draw_pixel_at(int x, int y, Color color) 
   if (transform & epaper_spi::SWAP_XY)
     std::swap(x, y);
   if (transform & epaper_spi::MIRROR_X)
-    x = this->width_ - x - 1;
+    x = this->visible_width_ - x - 1;
   if (transform & epaper_spi::MIRROR_Y)
     y = this->height_ - y - 1;
-  if (static_cast<unsigned>(x) >= static_cast<unsigned>(this->width_) ||
+  if (static_cast<unsigned>(x) >= static_cast<unsigned>(this->visible_width_) ||
       static_cast<unsigned>(y) >= static_cast<unsigned>(this->height_))
     return;
   if (this->x_high_ == 0) {
