@@ -105,13 +105,14 @@ Notes and measurements are in [the 4.2" notes](crowpanel-42.md).
 
 ## The 2.13"
 
-`crowpanel_213_v1_2` drives the 2.13" board, whose controller Elecrow calls JD79661
-and which behaves as a black and white member of the 4.2"'s UC8276C family: it
-too has no waveforms of its own in use, so every refresh runs one the driver
-loads. It shares `crowpanel_epaper` and the 4.2"'s waveforms, repacked into this
+`crowpanel_213_v1_2` drives the 2.13" V1.2 board (the version is printed on the
+back, under the SKU), whose controller Elecrow calls JD79661 and which behaves
+as a black and white member of the 4.2"'s UC8276C family: it too has no
+waveforms of its own in use, so every refresh runs one the driver loads. It
+shares `crowpanel_epaper` and the 4.2"'s waveforms, repacked into this
 controller's longer table format, with its own greys, half steps, fast partials,
 glides and ticks tuned on the panel. Its panel's pins differ from the other
-boards' (see the [guide](guide.md#options)); its controls do not. Older 2.13"
+boards' (see the [guide](guide.md#options)); its controls do not. Earlier 2.13"
 boards with an SSD1680 are not supported.
 
 - **The banks swap.** The controller reads its two RAM banks the other way round

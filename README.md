@@ -1,8 +1,8 @@
 # esphome-crowpanel-epaper
 
 ESPHome display drivers for ELECROW's CrowPanel ESP32-S3 e-paper boards: the
-5.79", the 4.2" V1.2 and the 2.13". They work in any ESPHome firmware, with or
-without Home Assistant or a network; none of the examples needs either.
+5.79", the 4.2" V1.2 and the 2.13" V1.2. They work in any ESPHome firmware, with
+or without Home Assistant or a network; none of the examples needs either.
 
 - **Even greys.** Four or seven, tuned on each panel and measured as an eye sees them.
 - **Partial refreshes** in about half a second, without a flash, that leave greys alone.
@@ -24,13 +24,13 @@ looks good, though I have not tested it.
 |---|---|
 | CrowPanel 5.79" (792x272, two SSD1683s) | `crowpanel_579` |
 | CrowPanel 4.2" V1.2 (400x300, UC8276C) | `crowpanel_42_v1_2` |
-| CrowPanel 2.13" (122x250, UC8276C family) | `crowpanel_213_v1_2` |
+| CrowPanel 2.13" V1.2 (122x250, UC8276C family) | `crowpanel_213_v1_2` |
 | 5.79" or 4.2", without charge balance (experimental) | `crowpanel_579_turbo`, `crowpanel_42_v1_2_turbo`: see [turbo](docs/turbo.md) |
 
 The 4.2" V1.0 has a different controller, an SSD1683, so these drivers cannot
 run it; ESPBoards' [component](https://github.com/ESPBoards/esphome-lvgl-crowpanel-epaper-5.79-4.2)
 supports it. The version is printed on the back of the board, under the SKU.
-Older 2.13" boards, sold with an SSD1680, are not supported either.
+Earlier 2.13" boards, with an SSD1680, are not supported either.
 
 ## Getting started
 
