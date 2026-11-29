@@ -33,6 +33,7 @@ DEPENDENCIES = ["spi"]
 
 CONF_GREY = "grey"
 CONF_GREY_LEVELS = "grey_levels"
+CONF_GREY_PARTIALS = "grey_partials"
 CONF_POWER_PIN = "power_pin"
 CONF_TEMPERATURE_SENSOR = "temperature_sensor"
 
@@ -43,6 +44,10 @@ CrowPanel213V1_2 = crowpanel_213_v1_2_ns.class_("CrowPanel213V1_2", CrowPanelBas
 def _needs_grey(config):
     if config[CONF_GREY_LEVELS] == 7 and not config[CONF_GREY]:
         raise cv.Invalid("grey_levels: 7 needs grey: true")
+    if config[CONF_GREY_PARTIALS] is True:
+        raise cv.Invalid("grey_partials: true is the 4.2\"'s, which can refresh a window; here use glide or live")
+    if config[CONF_GREY_PARTIALS] is not False and not config[CONF_GREY]:
+        raise cv.Invalid("grey_partials needs grey: true")
     return config
 
 
@@ -71,6 +76,13 @@ CONFIG_SCHEMA = cv.All(
             # 7 runs each grey refresh in three passes, with a half step between each of the
             # four greys. Needs grey.
             cv.Optional(CONF_GREY_LEVELS, default=4): cv.one_of(4, 7, int=True),
+            # "glide" walks each changed pixel to its new grey instead of pushing it to black or
+            # white, without flashing; the next grey refresh settles them exactly. "live" makes each
+            # update a short tick towards the frame drawn, ticking on until everything arrives, for
+            # things that move. Needs grey, and PSRAM for a copy of the last frame.
+            cv.Optional(CONF_GREY_PARTIALS, default=False): cv.Any(
+                cv.boolean, cv.one_of("glide", "live", lower=True)
+            ),
             # A temperature to use instead of the panel's own, which the driver reads each time the
             # supplies come on: the waveforms run faster in the warm and slower in the cold.
             cv.Optional(CONF_TEMPERATURE_SENSOR): cv.use_id(sensor.Sensor),
@@ -103,6 +115,10 @@ async def to_code(config):
     cg.add(var.set_full_update_every(config[CONF_FULL_UPDATE_EVERY]))
     cg.add(var.set_grey(config[CONF_GREY]))
     cg.add(var.set_grey_levels(config[CONF_GREY_LEVELS]))
+    if config[CONF_GREY_PARTIALS] == "glide":
+        cg.add(var.set_glide(True))
+    elif config[CONF_GREY_PARTIALS] == "live":
+        cg.add(var.set_live(True))
     if temperature := config.get(CONF_TEMPERATURE_SENSOR):
         cg.add(var.set_temperature_sensor(await cg.get_variable(temperature)))
 

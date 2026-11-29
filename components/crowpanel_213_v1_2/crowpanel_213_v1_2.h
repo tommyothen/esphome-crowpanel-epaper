@@ -57,6 +57,7 @@ class CrowPanel213V1_2 : public crowpanel_epaper::CrowPanelBase {
   void deep_sleep() override;
 
   bool send_planes_(const Source &old_source, const Source &new_source) override;
+  bool send_own_planes_(Pass pass) override;
   void start_pass_(Pass pass) override;
   // A hardware reset, which switches the supplies off and the registers back to their defaults but
   // keeps the RAM.
@@ -64,6 +65,9 @@ class CrowPanel213V1_2 : public crowpanel_epaper::CrowPanelBase {
   void settle_now_() override;
   void prepare_for_sleep_(bool settled) override;
   void setup_controllers_() override { this->add_reader_(); }
+  const GlideTuning *glide_tuning_() const override;
+  float speed_() const override;
+  void restore_reading_() override;
 
   void send_init_();
   // Load a waveform's five tables at a frame rate.

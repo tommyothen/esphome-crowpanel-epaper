@@ -232,6 +232,56 @@ static constexpr uint8_t SETTLE_RETURN = 25;
 static constexpr SimpleWaveform SETTLE{
     {FAST_FRAMES + SETTLE_RETURN, SETTLE_RETURN, 0}, {{0}, {1, 2}, {2, 1}, {0}, {0}}};
 
+// Glides. A pixel pushed one way for a few frames moves part of the way, and how far hangs on where
+// it starts. This ink barely moves for the shortest frames (see the half steps), so its scans run
+// at 170 Hz, not the 4.2"'s 200. At 18 °C, in L*, from a white settled by the black and white
+// refresh, 0, 2, 4, 6, 8, 12, 16, 20, 28, 40 and 64 frames of black given as scans of 1, 2, 4, 8,
+// 16 and 32 frames left 1.00, 0.91, 0.68, 0.53, 0.40, 0.22, 0.10, 0.03, -0.04, -0.08 and -0.12; from
+// a settled black, as much white left 0.00, 0.04, 0.17, 0.34, 0.38, 0.63, 0.67, 0.78, 0.84, 0.86
+// and 0.88. A pixel loses its way between scans, so 8 frames in one went less far than 6 in two.
+// Read backwards, each level sits so far along each curve, and a glide from one level to another
+// started as the difference, the ends 48. Pixels fresh from a grey refresh move far less for black
+// than that: from white the table's first guesses landed up to 0.38 light. Tuned on the camera
+// against an exact refresh of the same picture (a 7x7 grid of every level to every other), each
+// glide moved by its error over its measured slope, the next round was within 0.02 everywhere,
+// 0.007 out on average, and the one after within the measurement's 0.01. Frames at 170 Hz, from
+// level (row) to level (column), + black and - white.
+//
+// Ticks are 4-frame scans one after another. From a grey refresh's white, in L*, they left 0.85,
+// 0.56, 0.38, 0.28, 0.19, 0.15, 0.08, 0.02, -0.01 and -0.04 after 4, 8, 12, 16, 20, 24, 32, 40, 48
+// and 64 frames; from its black, 0.15, 0.52, 0.74, 0.81, 0.85, 0.88, 0.90, 0.91, 0.90 and 0.90.
+// White ticked from black stops short of a refreshed white, so a pixel ticked to white lands at
+// about 0.90 until a grey refresh settles it; glides to white reach it. Below black the curve is
+// held at 0, and past its top at 0.91. Both curves flatten after about 40 frames, so ticks go as far as they go.
+static constexpr uint8_t FRAMES_170_HZ = 0x1C;
+static constexpr float GLIDE_CELSIUS = 18;
+static constexpr CrowPanel213V1_2::GlideTuning GLIDES{
+    {
+        {0, -7, -11, -14, -16, -25, -46},
+        {34, 0, -5, -6, -10, -20, -42},
+        {38, 6, 0, -3, -8, -18, -41},
+        {42, 12, 6, 0, -5, -14, -37},
+        {45, 18, 14, 8, 0, -9, -31},
+        {47, 20, 18, 13, 5, 0, -22},
+        {51, 24, 21, 18, 12, 7, 0},
+    },
+    4,
+    0,
+    255,
+    64,
+    {{0, 1.00f}, {4, .85f}, {8, .56f}, {12, .38f}, {16, .28f}, {20, .19f}, {24, .15f}, {32, .08f}, {40, .02f},
+     {48, 0}, {64, 0}},
+    {{0, 0}, {4, .15f}, {8, .52f}, {12, .74f}, {16, .81f}, {20, .85f}, {24, .88f}, {32, .90f}, {40, .91f},
+     {48, .91f}, {64, .91f}},
+};
+
+// One of a glide's scans, or a tick, or a scan cancelling them: with the planes as masks, black on
+// BW and white on WB for `frames` frames (two phases past the 63 a phase holds), WW and BB holding.
+static SimpleWaveform scan_waveform(uint8_t frames) {
+  const uint8_t a = frames > 63 ? frames / 2 : frames, b = static_cast<uint8_t>(frames - a);
+  return SimpleWaveform{{a, b, 0}, {{0}, {0}, {1, 1}, {2, 2}, {0}}};
+}
+
 // The net drive a waveform leaves on pixels using table t, in frames: VSH counts one way and VSL
 // the other, with the group and state repeats. Returns a value far from 0 for anything this driver
 // should never send: VDHR, or a VCOM table that leaves its DC level.
@@ -340,17 +390,23 @@ bool CrowPanel213V1_2::initialise(bool partial) {
 }
 
 // Elecrow's settings for this panel: waveforms from the registers in black and white mode, the
-// supplies and booster, VCOM, the internal temperature sensor and a 128x250 RAM. The border is
-// left floating (0x50's top bits), so no refresh drives it, and a NEW bit of 1 is white. The gates
-// scan the other way from Elecrow's (0x00's UD bit), which leaves rows and columns turning the same
-// way as ESPHome's: as Elecrow had it, the glass showed every picture mirrored.
+// supplies and booster, the internal temperature sensor and a 128x250 RAM. The border is left
+// floating (0x50's top bits), so no refresh drives it, and a NEW bit of 1 is white. The gates scan
+// the other way from Elecrow's (0x00's UD bit), which leaves rows and columns turning the same way
+// as ESPHome's: as Elecrow had it, the glass showed every picture mirrored.
+//
+// VCOM (0x82) is at its null, -1.1 V, where a frame at 0 V leaves a pixel as it is: scans and
+// ticks hold every pixel they do not push at 0 V. Over seven grey bands, 1600 such frames at 100 Hz
+// left black's reflectance against white's as it was (0.122) and moved the greys by 0.02 at most;
+// Elecrow's -0.8 V took black from 0.120 to 0.127, -0.3 V to 0.150, and -1.9 V darkened white
+// until the greys read up to 0.16 lighter.
 void CrowPanel213V1_2::send_init_() {
   this->cmd_data(0x00, {0xFF, 0x8A});
   this->cmd_data(0x01, {0x03, 0x00, 0x3F, 0x3F, 0x03});
   this->cmd_data(0x03, {0x00});
   this->cmd_data(0x06, {0x27, 0x27, 0x2F});
   this->cmd_data(0x60, {0x22});
-  this->cmd_data(0x82, {0x07});
+  this->cmd_data(0x82, {0x0A});
   this->cmd_data(0xE3, {0x88});
   this->cmd_data(0x41, {0x00});
   this->cmd_data(0x61, {0x80, 0x00, 0xFA});
@@ -358,9 +414,13 @@ void CrowPanel213V1_2::send_init_() {
   this->cmd_data(0x50, {0xD7});
 }
 
-// A partial pass sends only NEW: OLD already holds the glass's reading.
+// A partial pass sends only NEW: OLD already holds the glass's reading. A scan sends both planes
+// as its masks, which hold everywhere outside its window, and leaves them there until
+// restore_reading_ writes the reading back.
 void CrowPanel213V1_2::start_pass_(Pass pass) {
   this->plane_ = (pass == Pass::FAST || pass == Pass::PARTIAL) ? 1 : 0;
+  if (is_scan(pass))
+    this->stale_ = this->whole_window_();
 }
 
 // Sends planes plane_ to 1, OLD then NEW, a 10 ms slice at a time, ROWS_A_WRITE rows to a write.
@@ -395,6 +455,25 @@ bool HOT CrowPanel213V1_2::send_planes_(const Source &old_source, const Source &
   this->plane_ = 0;
   return true;
 }
+
+// A scan's planes: its masks, whole. The panel is small enough that sending all of it costs less
+// than tracking which rows changed.
+bool HOT CrowPanel213V1_2::send_own_planes_(Pass pass) {
+  return this->send_planes_(Source{nullptr, this->masks_}, Source{nullptr, this->masks_ + BIT_PLANE});
+}
+
+// The glass's reading back into both planes after scans left their masks there.
+void CrowPanel213V1_2::restore_reading_() {
+  if (is_empty(this->stale_) || this->glass_ == nullptr)
+    return;
+  this->wait_idle_(500);
+  this->plane_ = 0;
+  while (!this->send_planes_(Source{nullptr, this->glass_}, Source{nullptr, this->glass_})) {
+  }
+  this->stale_ = EMPTY_WINDOW;
+}
+
+const CrowPanel213V1_2::GlideTuning *CrowPanel213V1_2::glide_tuning_() const { return &GLIDES; }
 
 // The 5.79" panel's maker's curve: how long its full refresh ran at each temperature (°C, s), read
 // from its OTP with the temperature faked. Linear between the points, flat beyond them.
@@ -449,6 +528,17 @@ void CrowPanel213V1_2::set_frame_rates_() {
   memcpy(this->half_to_white_, HalfStepWaveform(true, lengths[0], lengths[1], lengths[2], lengths[3]).bytes, WAVEFORM);
   ESP_LOGV(TAG, "%.0f Hz for %.0f °C; half steps %u, %u, %u, trim %u at %.0f Hz", frame_rate_hz(this->frame_rate_),
            celsius, lengths[0], lengths[1], lengths[2], lengths[3], frame_rate_hz(this->half_rate_));
+}
+
+// The ink's speed against 18 °C, where the glides were tuned, along the same curve as the frame
+// rates.
+float CrowPanel213V1_2::speed_() const {
+  float celsius = this->panel_celsius_;
+#ifdef USE_SENSOR
+  if (this->temperature_ != nullptr && !std::isnan(this->temperature_->state))
+    celsius = this->temperature_->state;
+#endif
+  return std::isnan(celsius) ? 1 : refresh_seconds(GLIDE_CELSIUS) / refresh_seconds(celsius);
 }
 
 // A second device on the bus for reading: the board wires the panel's data line to the bus's MOSI
@@ -547,8 +637,17 @@ void CrowPanel213V1_2::refresh_screen(bool partial) {
     case Pass::HALF_TO_WHITE:
       this->load_waveform_(this->half_to_white_, this->half_rate_);
       break;
+    // A glide's scans and their cancelling, always at 170 Hz, so a frame's drive matches whenever
+    // it is cancelled.
+    case Pass::DOSE:
+    case Pass::UNDOSE:
+      this->load_waveform_(scan_waveform(this->scan_frames_[this->pass_index_]).bytes, FRAMES_170_HZ);
+      this->start_refresh_();
+      this->next_delay_ = 2;
+      this->prerender_();
+      return;
     default:
-      // Glides, ticks and turbo are not tuned here yet, so the platform never plans their passes.
+      // Turbo is not offered here, so its reset is never planned.
       ESP_LOGE(TAG, "No waveform for this pass");
       this->load_waveform_(PARTIAL.bytes, this->frame_rate_);
       break;
@@ -582,12 +681,19 @@ void CrowPanel213V1_2::load_waveform_(const uint8_t *waveform, uint8_t frame_rat
 // ACTIVE_MS passes without another update, so the next one skips switching them on, but no longer
 // than MAX_ACTIVE_MS at a stretch. The controller itself stays in standby, keeping its RAM.
 void CrowPanel213V1_2::deep_sleep() {
+  if (this->continue_live_())
+    return;  // ticking on, the supplies with it
   if (this->supplies_on_ && millis() - this->supplies_since_ >= MAX_ACTIVE_MS) {
     this->switch_supplies_off_();
     return;
   }
   this->set_timeout("idle", ACTIVE_MS, [this]() { this->wind_down_(); });
-  this->fast_loop_.stop();
+  if (this->live_ && (this->update_waiting_ || !is_empty(this->moving_))) {
+    this->update_waiting_ = false;
+    this->set_timeout("tick", 0, [this]() { this->update(); });
+  } else {
+    this->fast_loop_.stop();
+  }
 }
 
 void CrowPanel213V1_2::wind_down_() {

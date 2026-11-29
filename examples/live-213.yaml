@@ -1,0 +1,79 @@
+# Live mode on the 2.13", no network: a ball bouncing round the panel, a clock counting the seconds
+# since boot, four greys, and how many ticks a second the panel is managing. In live mode the
+# driver draws the next frame while the panel shows the last, and goes on by itself while the
+# picture changes, so nothing here asks for updates after the first.
+esphome:
+  name: crowpanel-live-213
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: id(epd).request_full_update();
+        - component.update: epd
+        - wait_until:
+            condition:
+              not:
+                epaper_spi.is_updating: epd
+        - component.update: epd
+
+esp32:
+  variant: esp32s3
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  level: INFO
+  hardware_uart: UART0
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [crowpanel_213_v1_2, crowpanel_epaper]
+
+spi:
+  clk_pin: GPIO12
+  mosi_pin: GPIO11
+
+font:
+  - { file: "gfonts://Inter@700", id: f_clock, size: 36, bpp: 2, glyphs: ["0123456789:"] }
+  - { file: "gfonts://Inter@600", id: f_small, size: 12, bpp: 2, glyphsets: [GF_Latin_Core] }
+
+display:
+  - platform: crowpanel_213_v1_2
+    id: epd
+    grey: true
+    grey_partials: live
+    full_update_every: 255
+    lambda: |-
+      const uint32_t now = millis();
+      // Ticks a second, shown once a second so the number itself does not churn.
+      static uint32_t shown_at = 0, ticks = 0;
+      static float rate = 0;
+      ticks++;
+      if (now - shown_at >= 1000) {
+        rate = ticks * 1000.0f / (now - shown_at);
+        ticks = 0;
+        shown_at = now;
+      }
+      const int w = it.get_width(), h = it.get_height();
+      it.fill(Color::WHITE);
+      const uint32_t s = now / 1000;
+      it.printf(w / 2, 26, id(f_clock), Color::BLACK, TextAlign::CENTER, "%02u:%02u", (unsigned) (s / 60 % 60),
+                (unsigned) (s % 60));
+      // A ball bouncing off the walls of the middle.
+      auto bounce = [](float p, float span) {
+        const float m = fmodf(p, 2 * span);
+        return m < span ? m : 2 * span - m;
+      };
+      const float t = now / 1000.0f;
+      const int r = 12, top = 64, bottom = h - 52;
+      it.rectangle(0, top - r - 2, w, bottom - top + 2 * r + 4, Color::BLACK);
+      it.filled_circle(r + 2 + bounce(t * 45, w - 2 * r - 4), top + bounce(t * 70, bottom - top), r, Color::BLACK);
+      for (int i = 0; i < 4; i++)
+        it.filled_rectangle(i * w / 4, h - 38, w / 4, 18, Color(i * 85, i * 85, i * 85));
+      it.printf(w / 2, h - 4, id(f_small), Color::BLACK, TextAlign::BASELINE_CENTER, "%.0f ticks a second", rate);
