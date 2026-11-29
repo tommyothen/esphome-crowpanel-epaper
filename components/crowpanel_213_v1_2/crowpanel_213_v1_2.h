@@ -20,6 +20,11 @@ namespace esphome::crowpanel_213_v1_2 {
  * table. The waveforms are kept in the 4.2" driver's seven-byte groups, levels in each phase's top
  * bits, and repacked as they load.
  *
+ * The controller swaps its two RAM banks' roles, old and new, with every refresh, starting afresh
+ * at each hardware reset: its second refresh after one reads 0x10 as new and 0x13 as old, which
+ * swaps which of 0x22 and 0x23 a changing pixel runs. Elecrow's code swaps the two tables every
+ * refresh; so does this driver, counting refreshes from each reset.
+ *
  * Its RAM rows are 128 pixels, of which the glass shows the first 122, so the base keeps 128 and
  * draws within 122. An update resets and initialises the controller unless the last one left it
  * so, sends the planes, and refreshes, leaving the ±15 V supplies on for a few seconds in case
@@ -71,7 +76,11 @@ class CrowPanel213V1_2 : public crowpanel_epaper::CrowPanelBase {
   void switch_supplies_on_();
   void switch_supplies_off_();
 
+  // Starts the refresh loaded, counting it towards the banks' swap.
+  void start_refresh_();
+
   bool ready_{false};        // the controller has been reset and initialised
+  bool swapped_{false};      // the next refresh reads the banks the other way round
   uint8_t half_rate_{0x1A};  // the seven-grey half steps', and the steps themselves
   uint8_t half_to_black_[WAVEFORM]{};
   uint8_t half_to_white_[WAVEFORM]{};

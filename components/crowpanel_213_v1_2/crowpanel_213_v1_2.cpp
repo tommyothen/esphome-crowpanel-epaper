@@ -26,10 +26,12 @@ static constexpr uint32_t MAX_ACTIVE_MS = 60000;
 // as on the 4.2". This controller's clock runs about 2.5% slow: 0x09 measured 48.8 Hz, 0x17
 // 116.7 Hz and 0x1F 195 Hz.
 static constexpr uint8_t FRAMES_50_HZ = 0x09;
-static constexpr float MAX_HZ = 200;
-// The waveforms are the 4.2"'s until this panel's are measured: tuned at 11 °C, the self-balanced
-// ones at 50 Hz, the seven-grey half steps at 150 Hz.
-static constexpr float TUNED_CELSIUS = 11, TUNED_HZ = 50, TUNED_HALF_HZ = 150;
+// The seven-grey half steps' fastest: at 200 Hz this panel's ink did not move for them at all.
+static constexpr float MAX_HALF_HZ = 170;
+// The self-balanced waveforms are the 4.2"'s, which were tuned at 50 Hz and 11 °C; their frame rate
+// follows the temperature from there. The half steps were tuned here at 18 °C, which is 120 Hz on
+// that scale (170 Hz on the controller).
+static constexpr float TUNED_CELSIUS = 11, TUNED_HZ = 50, TUNED_HALF_HZ = 120;
 
 // A waveform as kept here is the 4.2" driver's: five tables of six groups of seven bytes, VCOM,
 // then one for each pixel state, named by the pixel's NEW bit then its OLD bit, 1 white: WW, BW
@@ -148,8 +150,15 @@ static constexpr uint8_t DARK_SIXTH[4][4] = {
     {0x8F, 0x1B, 0x90, 0x03}, {0x4A, 0x01, 0x8A, 0x01}, {0x49, 0x83, 0x02, 0x04}, {0x42, 0x81, 0x02, 0x00}};
 static constexpr uint8_t LIGHT[4][4] = {
     {0x0A, 0x1B, 0x8E, 0x03}, {0x4A, 0x01, 0x8A, 0x01}, {0x47, 0x83, 0x81, 0x04}, {0x81, 0x04, 0x02, 0x00}};
+// This panel's four greys: the 4.2"'s tables landed them at 0.39 and 0.77, so dark grey ends on a
+// frame of black more and light grey on a frame of black before its last white, each paid back by
+// a frame of white in group 0.
+static constexpr uint8_t FOUR_DARK[4][4] = {
+    {0x90, 0x1B, 0x8F, 0x03}, {0x4A, 0x01, 0x8A, 0x01}, {0x49, 0x83, 0x02, 0x04}, {0x43, 0x82, 0x02, 0x00}};
+static constexpr uint8_t FOUR_LIGHT[4][4] = {
+    {0x0A, 0x1B, 0x8F, 0x03}, {0x4A, 0x01, 0x8A, 0x01}, {0x47, 0x83, 0x81, 0x04}, {0x41, 0x81, 0x04, 0x01}};
 // Four greys in even steps, as anti-aliased text blends them.
-static constexpr GreyWaveform FOUR_GREY{DARK_THIRD, LIGHT};
+static constexpr GreyWaveform FOUR_GREY{FOUR_DARK, FOUR_LIGHT};
 // The seven-grey refresh's middle pass: black, a sixth, two thirds and white.
 static constexpr GreyWaveform EVEN_GREY{DARK_SIXTH, LIGHT};
 
@@ -157,10 +166,12 @@ static constexpr GreyWaveform EVEN_GREY{DARK_SIXTH, LIGHT};
 // towards white after it, so the two cancel. The pixel's two RAM bits say which: level 2 (and
 // white, which a push and a pull leave white) from dark grey (WB), level 3 from dark grey (BW),
 // level 5 from light grey (WW), or for levels 0, 1 and 4, a trim (BB), towards white before and
-// towards black after. They run at 150 Hz, where on the 4.2" after the middle pass at 50 Hz 3, 5 and 4 frames
-// and a 2-frame trim land the seven at 0.01, 0.16, 0.34, 0.46, 0.67, 0.84 and 0.99 in L* (6 frames
-// took level 3 to 0.56). They speed up with the middle pass; past the controller's 200 Hz, they
-// run at 200 Hz with their frames scaled to match.
+// towards black after. This ink barely moves for short frames and then all at once: at 18 °C, 3, 5
+// and 4 frames moved nothing at 200 Hz and took levels 2, 3 and 5 nearly to white at 70 Hz. At
+// 170 Hz, 2, 4 and 3 frames and a 2-frame trim land the seven at 0.00, 0.12, 0.34, 0.50, 0.72,
+// 0.83 and 1.00 in L* (docs/crowpanel-579.md, "Measuring greys"); 1 frame took level 2 to 0.25,
+// and 3 took level 3 to 0.46. They speed up with the middle pass; past MAX_HALF_HZ they run at it
+// with their frames scaled to match.
 struct HalfStepWaveform {
   uint8_t bytes[WAVEFORM];
   constexpr HalfStepWaveform(bool white, uint8_t level_2, uint8_t level_3, uint8_t level_5, uint8_t trim) : bytes() {
@@ -182,7 +193,7 @@ struct HalfStepWaveform {
     bytes[TABLE_BB * TABLE + 4] = (white ? 0x40 : 0x80) | trim;  // BB: towards white before, black after
   }
 };
-static constexpr uint8_t HALF_LENGTHS[4] = {3, 5, 4, 2};  // levels 2, 3 and 5, and the trim
+static constexpr uint8_t HALF_LENGTHS[4] = {2, 4, 3, 2};  // levels 2, 3 and 5, and the trim
 static constexpr HalfStepWaveform HALF_TO_BLACK{false, HALF_LENGTHS[0], HALF_LENGTHS[1], HALF_LENGTHS[2],
                                                 HALF_LENGTHS[3]};
 static constexpr HalfStepWaveform HALF_TO_WHITE{true, HALF_LENGTHS[0], HALF_LENGTHS[1], HALF_LENGTHS[2],
@@ -205,11 +216,12 @@ struct SimpleWaveform {
 // The full black and white refresh, Elecrow's for the 4.2": every pixel pushed the far way for 20 frames, rested
 // for 10, then pushed to its colour for 20. About 1 s at 50 Hz.
 static constexpr SimpleWaveform BLACK_WHITE{{20, 10, 20}, {{0, 0, 0}, {1, 0, 2}, {2, 0, 1}, {1, 0, 2}, {2, 0, 1}}};
-static constexpr uint8_t FAST_FRAMES = 12;
-// A fast partial pushes a changing pixel one way only: 12 frames towards its new colour, against
-// the balanced partial's 50. On the 4.2" at 11 °C, 6, 9, 12 and 15 frames take white to 0.09, 0.02, 0.00 and
-// -0.02 on the camera, and black to 0.86, 0.93, 0.96 and 0.98. Each push leaves its pixel out of
-// balance, which the driver records and later cancels.
+static constexpr uint8_t FAST_FRAMES = 15;
+// A fast partial pushes a changing pixel one way only: 15 frames towards its new colour, against
+// the balanced partial's 50. Here, after a grey refresh at 18 °C, 12 frames took black to 0.93 of
+// white and 15 to 0.95, where the grey refresh's own white over a black it had just cleared read
+// 0.96; both took white fully to black. Each push leaves its pixel out of balance, which the driver
+// records and later cancels.
 static constexpr SimpleWaveform ONE_WAY{{FAST_FRAMES, 0, 0}, {{0}, {0}, {1}, {2}, {0}}};
 // Cancelling, with OLD saying which pixels are out of balance and NEW what the glass shows: a push
 // back the other way. It runs just before a full refresh, whose flash hides it.
@@ -309,6 +321,7 @@ static void pack_group(const uint8_t *kept, uint8_t *sent) {
 bool CrowPanel213V1_2::reset() {
   if (this->ready_)
     return true;
+  this->swapped_ = false;
   if (!EPaperBase::reset())
     return false;  // reset is held low; the base calls back after reset_duration_
   this->next_delay_ = 10;  // give the controller time to come out of reset before BUSY is read
@@ -328,9 +341,11 @@ bool CrowPanel213V1_2::initialise(bool partial) {
 
 // Elecrow's settings for this panel: waveforms from the registers in black and white mode, the
 // supplies and booster, VCOM, the internal temperature sensor and a 128x250 RAM. The border is
-// left floating (0x50's top bits), so no refresh drives it, and a NEW bit of 1 is white.
+// left floating (0x50's top bits), so no refresh drives it, and a NEW bit of 1 is white. The gates
+// scan the other way from Elecrow's (0x00's UD bit), which leaves rows and columns turning the same
+// way as ESPHome's: as Elecrow had it, the glass showed every picture mirrored.
 void CrowPanel213V1_2::send_init_() {
-  this->cmd_data(0x00, {0xF7, 0x8A});
+  this->cmd_data(0x00, {0xFF, 0x8A});
   this->cmd_data(0x01, {0x03, 0x00, 0x3F, 0x3F, 0x03});
   this->cmd_data(0x03, {0x00});
   this->cmd_data(0x06, {0x27, 0x27, 0x2F});
@@ -422,9 +437,9 @@ void CrowPanel213V1_2::set_frame_rates_() {
   this->frame_rate_ = frame_rate_code(hz);
   const float speed = frame_rate_hz(this->frame_rate_) / TUNED_HZ;
   // The half steps keep their length against the middle pass's frames: at its rate, faster, or
-  // past 200 Hz at 200 Hz with fewer frames. Both are built from the same lengths, so they cancel.
+  // past MAX_HALF_HZ at it with fewer frames. Both are built from the same lengths, so they cancel.
   const float half_hz = TUNED_HALF_HZ * speed;
-  const float scale = half_hz > MAX_HZ ? MAX_HZ / half_hz : 1;
+  const float scale = half_hz > MAX_HALF_HZ ? MAX_HALF_HZ / half_hz : 1;
   this->half_rate_ = frame_rate_code(half_hz * scale);
   uint8_t lengths[4];
   for (int i = 0; i < 4; i++)
@@ -538,20 +553,26 @@ void CrowPanel213V1_2::refresh_screen(bool partial) {
       this->load_waveform_(PARTIAL.bytes, this->frame_rate_);
       break;
   }
-  this->command(0x12);
+  this->start_refresh_();
   this->next_delay_ = 2;  // BUSY falls a moment after the command
 }
 
+void CrowPanel213V1_2::start_refresh_() {
+  this->command(0x12);
+  this->swapped_ = !this->swapped_;
+}
+
 // Loads a waveform's tables, repacked, and its frame rate. The registers in the controller's
-// order: VCOM, WW, black to white (WB here), white to black (BW here), BB; each takes seven groups,
-// and the seventh, sent empty, runs nothing.
+// order: VCOM, WW, black to white (WB here), white to black (BW here), BB, the middle two the other
+// way round when the banks are; each takes seven groups, and the seventh, sent empty, runs nothing.
 void CrowPanel213V1_2::load_waveform_(const uint8_t *waveform, uint8_t frame_rate) {
-  static constexpr uint8_t ORDER[5] = {0, TABLE_WW, TABLE_WB, TABLE_BW, TABLE_BB};
+  static constexpr uint8_t ORDER[2][5] = {{0, TABLE_WW, TABLE_WB, TABLE_BW, TABLE_BB},
+                                          {0, TABLE_WW, TABLE_BW, TABLE_WB, TABLE_BB}};
   uint8_t table[7 * 8];
   for (int r = 0; r < 5; r++) {
     memset(table, 0, sizeof table);
     for (int g = 0; g < 6; g++)
-      pack_group(waveform + ORDER[r] * TABLE + g * 7, table + g * 8);
+      pack_group(waveform + ORDER[this->swapped_][r] * TABLE + g * 7, table + g * 8);
     this->cmd_data(0x20 + r, table, sizeof table);
   }
   this->cmd_data(0x30, {frame_rate});
@@ -594,6 +615,7 @@ void CrowPanel213V1_2::reset_controllers_() {
     delay(10);
   }
   this->ready_ = false;
+  this->swapped_ = false;
   this->supplies_on_ = false;
   this->wait_idle_(100);
 }
@@ -615,7 +637,7 @@ void CrowPanel213V1_2::settle_now_() {
     this->switch_supplies_on_();
     this->wait_idle_(500);
   }
-  this->command(0x12);
+  this->start_refresh_();
   this->wait_idle_(3000);
   while (!this->send_planes_(Source{nullptr, this->glass_}, Source{nullptr, this->glass_})) {
   }
