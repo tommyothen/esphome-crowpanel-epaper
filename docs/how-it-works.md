@@ -103,20 +103,67 @@ script:
 
 Notes and measurements are in [the 4.2" notes](crowpanel-42.md).
 
+## The 2.13"
+
+`crowpanel_213_v1_2` drives the 2.13" board, whose controller Elecrow calls JD79661
+and which behaves as a black and white member of the 4.2"'s UC8276C family: it
+too has no waveforms of its own in use, so every refresh runs one the driver
+loads. It shares `crowpanel_epaper` and the 4.2"'s waveforms, repacked into this
+controller's longer table format, with its own greys, half steps, fast partials,
+glides and ticks tuned on the panel. Its panel's pins differ from the other
+boards' (see the [guide](guide.md#options)); its controls do not. Older 2.13"
+boards with an SSD1680 are not supported.
+
+- **The banks swap.** The controller reads its two RAM banks the other way round
+  on every second refresh after a reset, which swaps the tables changing pixels
+  run. Elecrow's code swaps them back each time; so does this driver.
+- **Upright.** Elecrow's scan direction mirrors every picture; the driver scans
+  the other way, so the panel is upright in portrait with the USB-C port on the
+  right.
+- **122 of 128.** The controller's rows are 128 pixels and the glass shows 122,
+  which is all the driver lets you draw.
+- **The panel's own temperature,** read as on the 4.2", with
+  `id(epd).panel_temperature()`.
+- **VCOM at its null,** -1.1 V, measured on the panel; Elecrow's -0.8 V drifted
+  black.
+
+| Mode | Time (17 to 18 °C) | Behaviour |
+|---|---|---|
+| Full black and white (`grey: false`) | 0.91 to 0.94 s | Balanced, the 4.2"'s 20/10/20 waveform |
+| Full four greys (`grey: true`) | about 3.0 s | Measured 0.30 and 0.66 in L* |
+| Full seven greys (`grey_levels: 7`) | about 3.1 s | Measured 0.00, 0.11, 0.32, 0.48, 0.70, 0.83 and 1.00 in L* |
+| Partial, first after boot or wake | about 0.96 s | Black and white, 25 frames each way, charge balanced |
+| Partial, subsequent | 0.41 to 0.46 s | 15-frame one-way push with per-pixel balance tracking |
+| Glide (`grey_partials: glide`) | about 0.46 s for a count, 1.9 s whole panel | No flash; within 0.02 of an exact refresh, 0.007 on average |
+| Live (`grey_partials: live`) | about 22 ticks a second for a clock and a bouncing ball | 4-frame ticks at 170 Hz |
+
+```yaml
+display:
+  - platform: crowpanel_213_v1_2
+    id: epd
+    grey: true
+    lambda: |-
+      it.print(10, 20, id(font), Color::BLACK, "Hello");
+```
+
+Notes and measurements are in [the 2.13" notes](crowpanel-213.md).
+
 ## Glides and live ticks
 
-Both boards share `grey_partials: glide` and `grey_partials: live` through
+All three boards share `grey_partials: glide` and `grey_partials: live` through
 `crowpanel_epaper`, needing `grey: true` and PSRAM.
 
 - **Glide (`grey_partials: glide`).** Walks each changed pixel straight from its
   old grey to its new one in binary-weighted scans, with no flash: a box in
-  0.32 to 0.38 s on the 4.2" (0.93 s whole panel) and about 0.5 s on the 5.79"
-  (1.3 s whole panel). Greys land near enough (about 0.04 out on average on
-  both) and settle exactly at the next grey refresh (full,
-  or `request_grey_partial()` on the 4.2").
+  0.32 to 0.38 s on the 4.2" (0.93 s whole panel), about 0.5 s on the 5.79"
+  (1.3 s whole panel) and about 0.46 s on the 2.13" (1.9 s whole panel). Greys
+  land near enough (about 0.04 out on average on the 4.2" and the 5.79", 0.007
+  on the 2.13") and settle exactly at the next grey refresh (full, or
+  `request_grey_partial()` on the 4.2").
 - **Live (`grey_partials: live`).** Each update is one short tick pushing pixels
   towards the latest frame (4 frames at 200 Hz on the 4.2", 8 frames at 195 Hz
-  on the 5.79"). While the panel runs one tick, both cores draw the next frame
+  on the 5.79", 4 frames at 170 Hz on the 2.13", whose ink barely moves for
+  shorter frames). While the panel runs one tick, both cores draw the next frame
   and plan its tick, and the panel carries on by itself while anything changes
   or is still arriving. Draw by `millis()` and the panel animates with nothing
   asking for updates; an update asked for during a tick waits for it, so the
@@ -141,11 +188,11 @@ apply. Nothing is balanced, cancelled or settled.
   fast-grey waveforms give every pixel equal frames at +15 V and -15 V on every
   refresh, with VCOM held at its DC level. Compile-time `static_assert` checks
   verify each table's net drive and timing (all tables equal on the 5.79", VCOM
-  at least as long as every pixel table on the 4.2"), so a change that breaks
-  balance does not compile.
+  at least as long as every pixel table on the 4.2" and the 2.13"), so a change
+  that breaks balance does not compile.
 - **Fast partials and cancelling.** Once the driver knows what the glass shows
   (after the first update since a boot or wake), a partial pushes each changing
-  pixel one way only: 15 frames on the 5.79", 12 on the 4.2", where a balanced
+  pixel one way only: 15 frames on the 5.79" and the 2.13", 12 on the 4.2", where a balanced
   cold partial drives 25 each way. A bit per pixel tracks whether that pixel is
   a push out of balance; each fast change flips the bit, so no pixel is ever
   more than one push out however long the device runs. Before the next full

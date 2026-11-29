@@ -30,10 +30,11 @@ Most of the panel logic and data has little of ESPHome in it:
   holds the waveforms and the compile-time `static_assert` checks that keep
   them balanced.
 - **Tunings.** Frame counts, glide tables and tick curves live in those same
-  files and in the panel notes for the [5.79"](crowpanel-579.md) and
-  [4.2"](crowpanel-42.md).
+  files and in the panel notes for the [5.79"](crowpanel-579.md),
+  [4.2"](crowpanel-42.md) and [2.13"](crowpanel-213.md).
 - **Controller sequences.** The board files also cover start-up, RAM windows,
-  the 5.79"'s two controllers in cascade and the 4.2"'s partial window.
+  the 5.79"'s two controllers in cascade, the 4.2"'s partial window and the
+  2.13"'s bank swap.
 - **The shared core.** `components/crowpanel_epaper/` tracks which pixels a fast
   partial left out of balance and cancels that, and holds the glides' doses and
   drive record as well as the live mode's tick model.

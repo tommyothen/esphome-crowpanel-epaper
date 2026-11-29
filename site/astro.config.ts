@@ -33,6 +33,7 @@ export default defineConfig({
             'turbo',
             { label: '5.79" notes', slug: 'crowpanel-579' },
             { label: '4.2" notes', slug: 'crowpanel-42' },
+            { label: '2.13" notes', slug: 'crowpanel-213' },
           ],
         },
         { label: 'About', items: ['outside-esphome', 'other-drivers'] },
