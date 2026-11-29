@@ -157,7 +157,7 @@ static constexpr uint8_t LIGHT[4][4] = {
     {0x0A, 0x1B, 0x8E, 0x03}, {0x4A, 0x01, 0x8A, 0x01}, {0x47, 0x83, 0x81, 0x04}, {0x81, 0x04, 0x02, 0x00}};
 // This panel's four greys: the 4.2"'s tables landed them at 0.39 and 0.77, so dark grey ends on a
 // frame of black more and light grey on a frame of black before its last white, each paid back by
-// a frame of white in group 0.
+// a frame of white in group 0. They read 0.30 and 0.66.
 static constexpr uint8_t FOUR_DARK[4][4] = {
     {0x90, 0x1B, 0x8F, 0x03}, {0x4A, 0x01, 0x8A, 0x01}, {0x49, 0x83, 0x02, 0x04}, {0x43, 0x82, 0x02, 0x00}};
 static constexpr uint8_t FOUR_LIGHT[4][4] = {
@@ -173,7 +173,7 @@ static constexpr GreyWaveform EVEN_GREY{DARK_SIXTH, LIGHT};
 // level 5 from light grey (WW), or for levels 0, 1 and 4, a trim (BB), towards white before and
 // towards black after. This ink barely moves for short frames and then all at once: at 18 °C, 3, 5
 // and 4 frames moved nothing at 200 Hz and took levels 2, 3 and 5 nearly to white at 70 Hz. At
-// 170 Hz, 2, 4 and 3 frames and a 2-frame trim land the seven at 0.00, 0.12, 0.34, 0.50, 0.72,
+// 170 Hz, 2, 4 and 3 frames and a 2-frame trim land the seven at 0.00, 0.11, 0.32, 0.48, 0.70,
 // 0.83 and 1.00 in L* (docs/crowpanel-579.md, "Measuring greys"); 1 frame took level 2 to 0.25,
 // and 3 took level 3 to 0.46. They speed up with the middle pass; past MAX_HALF_HZ they run at it
 // with their frames scaled to match.
