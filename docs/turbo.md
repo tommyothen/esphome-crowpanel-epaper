@@ -10,7 +10,7 @@ listed too:
 
 ```yaml
 external_components:
-  - source: github://tommyothen/esphome-crowpanel-epaper@v1.0.0
+  - source: github://tommyothen/esphome-crowpanel-epaper@v1.1.0
     components: [crowpanel_42_v1_2_turbo, crowpanel_42_v1_2, crowpanel_epaper]
 
 display:

@@ -36,7 +36,7 @@ Earlier 2.13" boards, with an SSD1680, are not supported either.
 
 ```yaml
 external_components:
-  - source: github://tommyothen/esphome-crowpanel-epaper@v1.0.0
+  - source: github://tommyothen/esphome-crowpanel-epaper@v1.1.0
     components: [crowpanel_579, crowpanel_epaper]
 
 esp32:
