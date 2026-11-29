@@ -1,11 +1,12 @@
 # Turbo
 
-`crowpanel_579_turbo` and `crowpanel_42_v1_2_turbo` are the same drivers with charge
-balance switched off, at the same ±15 V voltages. The 2.13" has no turbo platform. They are for experiments:
-every refresh leaves its drive on the panel, which builds image retention on a
-still picture and may shorten the panel's life. Keep a display you rely on on
-the balanced platform. Each takes its board's options, needs `grey: true` and
-PSRAM, and needs its board's component listed too:
+`crowpanel_579_turbo` and `crowpanel_42_v1_2_turbo` are the same drivers with
+charge balance switched off, at the same ±15 V voltages. The 2.13" has no turbo
+platform. They are for experiments: every refresh leaves its drive on the panel,
+which builds image retention on a still picture and may shorten the panel's
+life. Keep a display you rely on on the balanced platform. Each takes its
+board's options, needs `grey: true` and PSRAM, and needs its board's component
+listed too:
 
 ```yaml
 external_components:

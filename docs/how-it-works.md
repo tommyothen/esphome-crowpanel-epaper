@@ -200,17 +200,18 @@ apply. Nothing is balanced, cancelled or settled.
   refresh (or a 4.2" grey partial covering it), a matching push back cancels
   them, hidden by the refresh's flash. Before a deep sleep, which would lose
   that bit map, a settling pass cancels them instead: only those pixels blink
-  (40 frames over and 25 back on the 5.79", 37 and 25 on the 4.2") and land
+  (40 frames over and 25 back on the 5.79" and the 2.13", 37 and 25 on the 4.2") and land
   where they were. A device that wakes, draws once and sleeps never makes a
   fast partial.
 - **Glides and live ticks.** Glides and ticks push pixels by varying amounts, so
-  both boards record each pixel's net drive in PSRAM, a byte a pixel (frames at
-  200 Hz on the 4.2", 195 Hz on the 5.79"). Pushing a pixel already at black or
+  every board records each pixel's net drive in PSRAM, a byte a pixel (frames at
+  200 Hz on the 4.2", 195 Hz on the 5.79", 170 Hz on the 2.13"). Pushing a pixel already at black or
   white further the same way pays back drive pointing the other way without
   changing what you see. Before any grey refresh covering a pixel (full, or a
   windowed grey partial on the 4.2"), scans cancel its recorded drive, hidden by
   the refresh. A glide that would take a pixel past 127 frames either way
-  settles instead (in its window on the 4.2", by a full refresh on the 5.79");
+  settles instead (in its window on the 4.2", by a full refresh on the 5.79" and
+  the 2.13");
   in live mode, a pixel at the limit holds until settled. Planned deep sleep
   settles glides and ticks first; cutting power or reflashing mid-flight loses
   the PSRAM record and leaves unpaid drive on the glass until later refreshes
@@ -218,20 +219,24 @@ apply. Nothing is balanced, cancelled or settled.
 - **Discharge and power wind-down.** On the 5.79" every loaded waveform uses
   end option `0x22` to discharge the pixels after the last phase. The ±15 V
   supplies stay on for 5 s after an update so a follow-up skips switching them
-  on (0.1 s on the 5.79", 0.08 s on the 4.2"), capped at 60 s at a stretch
+  on (0.1 s on the 5.79", 0.08 s on the 4.2", 0.04 s on the 2.13"), capped at
+  60 s at a stretch
   however often updates arrive. The 5.79"'s controllers enter deep sleep 10 s
   after the supplies switch off.
 - **VCOM at its null.** On the 4.2", VCOM is set to -1.4 V, where a frame
   driving 0 V leaves a pixel as it is, so waveforms balance in fact rather than
   only by frame count and pixels outside a grey partial window keep their greys.
   On the 5.79", scans and ticks run VCOM at its null (`0x28`), measured over
-  800 held frames so untouched white holds during long live spells.
+  800 held frames so untouched white holds during long live spells. On the
+  2.13" it is -1.1 V, measured over 1600 held frames.
 - **Update watchdog and boot reset.** If an update does not finish in 20 s (a
   loose ribbon or a failed controller), the driver logs an error, sets a
   warning status, resets and sleeps the controllers so the supplies switch off
   and the device can still sleep, and starts again from a full refresh. On any
   boot that is not a wake from deep sleep, it resets and sleeps them too, in
-  case a reboot or OTA update caught them with the supplies on.
+  case a reboot or OTA update caught them with the supplies on. A 2.13"
+  controller still busy after its reset gets 2 s without power and another
+  reset (see [its notes](crowpanel-213.md)).
 - **Temperature compensation.** Particles move faster in the warm and slower in
   the cold. When `grey` is off on the 5.79", the panel's OTP full refresh
   compensates on its own. With `temperature_sensor` set on the 5.79", the
@@ -239,10 +244,10 @@ apply. Nothing is balanced, cancelled or settled.
   37.5 Hz below 12 °C, 50 Hz from 12 to under 21 °C, 75 Hz from 21 to under
   33 °C, and 100 Hz from 33 °C; the seven-grey half steps scale their frame
   counts to match. Without a sensor, the 5.79" runs at 50 Hz (13 to 20 °C). The
-  4.2" reads its panel's own temperature as its supplies come on and adjusts in
-  5 Hz steps along the same maker's curve, from 50 Hz at 11 °C where it was
-  tuned. Fast partials, cancelling and settling always run at 50 Hz (and glides
-  and cancelling scans at 200 Hz or 195 Hz) so pushes and cancellations match
+  4.2" and the 2.13" read their panel's own temperature as the supplies come on
+  and adjust in 5 Hz steps along the same maker's curve, from 50 Hz at 11 °C
+  where the 4.2" was tuned. Fast partials, cancelling and settling always run at
+  50 Hz (and glides and cancelling scans at 200 Hz, 195 Hz or 170 Hz) so pushes and cancellations match
   even hours later at another temperature.
 - **Periodic full refreshes.** `full_update_every` caps a run of partials,
   across deep sleep too, to reset deep blacks and clear what partials and glides

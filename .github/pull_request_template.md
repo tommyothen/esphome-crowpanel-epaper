@@ -4,7 +4,7 @@
 
 ## Tested on
 
-- Board: <!-- 5.79" or 4.2" V1.2 -->
+- Board: <!-- 5.79", 4.2" V1.2 or 2.13" V1.2 -->
 - ESPHome version:
 - [ ] Ran on the board itself, not only compiled
 - [ ] The examples still compile
