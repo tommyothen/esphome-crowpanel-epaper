@@ -5,12 +5,14 @@ current demo code (`example/arduino-v1.2` in their 2.13" repository). Elecrow's 
 controllers for it, SSD1680Z and JD79661, and the JD79661 datasheet they ship describes a colour
 part with other commands, so most of this was found on the board rather than read.
 
+- **Which board.** The version is printed on the back, under the SKU. This is V1.2, which
+  `crowpanel_213_v1_2` drives; Elecrow's current code for it (`arduino-v1.2`) drives this
+  controller, and their older examples an SSD1680, which this driver does not.
 - **Which controller.** Not an SSD1680: BUSY idles high and falls while the controller works,
   and the SSD1680's reads (0x2F, 0x2E) return nothing, while the UC-style ones answer: 0x70 gives
   `00 0A FF FF FF 0A 0F` and 0x71 0x13 when idle. Elecrow calls it JD79661. It behaves as a black
   and white member of the 4.2"'s UC8276C family: the same setup commands, the same five waveform
-  registers, the same 0x30 frame rates and 0x40 temperature read. Older 2.13" boards were sold
-  with an SSD1680, which this driver does not drive.
+  registers, the same 0x30 frame rates and 0x40 temperature read.
 - **Pins.** SPI clock GPIO12, data GPIO11, CS 14, DC 13, reset 10, BUSY 9, panel power GPIO7.
   The controls are the other boards': dial up GPIO6, dial down GPIO4, dial press GPIO5, MENU
   GPIO2, EXIT GPIO1.
@@ -49,6 +51,17 @@ part with other commands, so most of this was found on the board rather than rea
 - **The panel's temperature.** 0x40 after the supplies come on reads it, through the same 3-wire
   read as the 4.2"; before then it reads 0xDA. It read 17 and 18 °C at the bench.
 - **The supplies.** Switching them on takes 41 ms and off 30 ms.
+- **The power switch cuts the ground.** GPIO7 switches the panel's ground, not its supply, so
+  with it off, any line to the panel held low hands the controller a ground back through its
+  inputs' protection diodes and keeps it running.
+- **A wedged controller, and getting it back.** Now and then, after the ESP was reflashed, the
+  controller held BUSY low through every hardware reset; it came about one flash in five when
+  reflashing just after a deep sleep and wake, and never in 14 tries of resets and flashes part
+  way through refreshes. Switching the power off did not clear it while the lines to the panel
+  were held low, not even for 30 s; with every line floating, 2 s did. So after a reset at boot,
+  or when its watchdog gives up on an update, the driver checks BUSY, and a controller still busy
+  gets 2 s without power with every line to it floating, the SPI bus's taken from the peripheral
+  and handed back after, then another reset. On a wedged panel that brought it back each time.
 - **Voltages.** Elecrow's: power setting 0x01 `03 00 3F 3F 03`, booster 0x06 `27 27 2F`.
 - **VCOM belongs at -1.1 V, not Elecrow's -0.8 V.** VCOM_DC (0x82, -0.1 V a step from -0.1 V) is
   where a frame at 0 V leaves a pixel as it is, and scans and ticks hold every pixel they do not
@@ -100,14 +113,9 @@ since the light on the bench is not even.
 
 ## Still open
 
-- **Verbose logging.** With the logger at `VERBOSE`, the first update after boot hangs: after
-  its reset the controller holds BUSY low until the driver's 20 s watchdog resets it, every
-  time. At `DEBUG` and below it never has. The cause is not found.
 - **Grey partials.** The 4.2"'s controller refreshes a partial window (0x90 to 0x92); this one
   may too, but it is untried, so grey partials are not offered and a glide's drive settles at
   the next full grey refresh.
 - **Turbo** is not offered on this board.
 - **Temperature.** The frame rates follow the 5.79" panel's maker's curve, as on the 4.2", and
   everything here was tuned at 17 and 18 °C only.
-- **The board's version.** Which revision of the board this is, and how to tell it from the
-  SSD1680 ones, is not written down yet.

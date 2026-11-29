@@ -37,8 +37,8 @@ CONF_GREY_PARTIALS = "grey_partials"
 CONF_POWER_PIN = "power_pin"
 CONF_TEMPERATURE_SENSOR = "temperature_sensor"
 
-crowpanel_213_v1_2_ns = cg.esphome_ns.namespace("crowpanel_213_v1_2")
-CrowPanel213V1_2 = crowpanel_213_v1_2_ns.class_("CrowPanel213V1_2", CrowPanelBase)
+crowpanel_213_ns = cg.esphome_ns.namespace("crowpanel_213_v1_2")
+CrowPanel213V1_2 = crowpanel_213_ns.class_("CrowPanel213V1_2", CrowPanelBase)
 
 
 def _needs_grey(config):

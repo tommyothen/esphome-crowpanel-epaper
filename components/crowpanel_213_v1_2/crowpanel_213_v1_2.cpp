@@ -6,6 +6,8 @@
 #include <initializer_list>
 
 #include <driver/gpio.h>
+#include <esp_rom_gpio.h>
+#include <soc/gpio_periph.h>
 #include <driver/spi_master.h>
 
 #include "esphome/core/application.h"
@@ -16,6 +18,9 @@
 namespace esphome::crowpanel_213_v1_2 {
 
 static const char *const TAG = "crowpanel_213_v1_2";
+
+// The board wires the panel's SPI clock and data to GPIO12 and GPIO11, the S3's own SPI2 pins.
+static constexpr gpio_num_t PANEL_CLOCK = GPIO_NUM_12, PANEL_DATA = GPIO_NUM_11;
 
 // The supplies stay on until ACTIVE_MS passes without an update, or for at most MAX_ACTIVE_MS at a
 // stretch however often updates come. Switching them on takes about 40 ms and off about 30 ms.
@@ -28,9 +33,9 @@ static constexpr uint32_t MAX_ACTIVE_MS = 60000;
 static constexpr uint8_t FRAMES_50_HZ = 0x09;
 // The seven-grey half steps' fastest: at 200 Hz this panel's ink did not move for them at all.
 static constexpr float MAX_HALF_HZ = 170;
-// The self-balanced waveforms are the 4.2"'s, which were tuned at 50 Hz and 11 °C; their frame rate
-// follows the temperature from there. The half steps were tuned here at 18 °C, which is 120 Hz on
-// that scale (170 Hz on the controller).
+// The self-balanced waveforms start from the 4.2"'s, which were tuned at 50 Hz and 11 °C, and their
+// frame rate follows the temperature from there; this panel's own four greys and half steps were
+// tuned at 17 and 18 °C on that scale, where the half steps' 120 Hz is 170 Hz on the controller.
 static constexpr float TUNED_CELSIUS = 11, TUNED_HZ = 50, TUNED_HALF_HZ = 120;
 
 // A waveform as kept here is the 4.2" driver's: five tables of six groups of seven bytes, VCOM,
@@ -134,16 +139,16 @@ struct GreyWaveform {
       bytes[1] = static_cast<uint8_t>(bytes[1] + extra);
   }
 };
-// The 4.2"'s, tuned on that panel with VCOM at its null, against flat white and black frames, first on the
-// camera's codes and then in perceptual lightness (CIE L*: docs/crowpanel-579.md, "Measuring
-// greys"). Where a grey lands hangs on the table's last few frames: 9 of black against 3 of white in
-// each of group 2's five repeats leaves dark grey at 0.22, one more of black at the very end 0.12.
-// So the tables end on a short run of their own instead, which also tunes them finer than a frame
-// in each repeat: for dark grey at a third (0.33 in L* as four greys), 2 frames of black and 2 of
-// white; at a sixth (0.16 as seven), 2 and 1. One frame of black fewer left both 0.08 light. Light
-// grey, two thirds: 7 of black against 4 of white in each repeat, then 1 more of white, 0.74 as
-// four greys; a frame of black before that white took it to 0.60, so it stays a touch light. Each
-// is balanced by its white in group 0.
+// The 4.2"'s, tuned on that panel with VCOM at its null, against flat white and black frames, first
+// on the camera's codes and then in perceptual lightness (CIE L*: docs/crowpanel-579.md, "Measuring
+// greys"). Where a grey lands hangs on the table's last few frames: 9 of black against 3 of white
+// in each of group 2's five repeats leaves dark grey at 0.22, one more of black at the very end
+// 0.12. So the tables end on a short run of their own instead, which also tunes them finer than a
+// frame in each repeat: for dark grey at a third (0.33 in L* as four greys), 2 frames of black and
+// 2 of white; at a sixth (0.16 as seven), 2 and 1. One frame of black fewer left both 0.08 light.
+// Light grey, two thirds: 7 of black against 4 of white in each repeat, then 1 more of white, 0.74
+// as four greys; a frame of black before that white took it to 0.60, so it stays a touch light.
+// Each is balanced by its white in group 0.
 static constexpr uint8_t DARK_THIRD[4][4] = {
     {0x8F, 0x1B, 0x8F, 0x03}, {0x4A, 0x01, 0x8A, 0x01}, {0x49, 0x83, 0x02, 0x04}, {0x42, 0x82, 0x02, 0x00}};
 static constexpr uint8_t DARK_SIXTH[4][4] = {
@@ -213,8 +218,8 @@ struct SimpleWaveform {
     }
   }
 };
-// The full black and white refresh, Elecrow's for the 4.2": every pixel pushed the far way for 20 frames, rested
-// for 10, then pushed to its colour for 20. About 1 s at 50 Hz.
+// The full black and white refresh, Elecrow's for the 4.2": every pixel pushed the far way for 20
+// frames, rested for 10, then pushed to its colour for 20. About 1 s at 50 Hz.
 static constexpr SimpleWaveform BLACK_WHITE{{20, 10, 20}, {{0, 0, 0}, {1, 0, 2}, {2, 0, 1}, {1, 0, 2}, {2, 0, 1}}};
 static constexpr uint8_t FAST_FRAMES = 15;
 // A fast partial pushes a changing pixel one way only: 15 frames towards its new colour, against
@@ -236,14 +241,14 @@ static constexpr SimpleWaveform SETTLE{
 // it starts. This ink barely moves for the shortest frames (see the half steps), so its scans run
 // at 170 Hz, not the 4.2"'s 200. At 18 °C, in L*, from a white settled by the black and white
 // refresh, 0, 2, 4, 6, 8, 12, 16, 20, 28, 40 and 64 frames of black given as scans of 1, 2, 4, 8,
-// 16 and 32 frames left 1.00, 0.91, 0.68, 0.53, 0.40, 0.22, 0.10, 0.03, -0.04, -0.08 and -0.12; from
-// a settled black, as much white left 0.00, 0.04, 0.17, 0.34, 0.38, 0.63, 0.67, 0.78, 0.84, 0.86
-// and 0.88. A pixel loses its way between scans, so 8 frames in one went less far than 6 in two.
-// Read backwards, each level sits so far along each curve, and a glide from one level to another
-// started as the difference, the ends 48. Pixels fresh from a grey refresh move far less for black
-// than that: from white the table's first guesses landed up to 0.38 light. Tuned on the camera
-// against an exact refresh of the same picture (a 7x7 grid of every level to every other), each
-// glide moved by its error over its measured slope, the next round was within 0.02 everywhere,
+// 16 and 32 frames left 1.00, 0.91, 0.68, 0.53, 0.40, 0.22, 0.10, 0.03, -0.04, -0.08 and -0.12;
+// from a settled black, as much white left 0.00, 0.04, 0.17, 0.34, 0.38, 0.63, 0.67, 0.78, 0.84,
+// 0.86 and 0.88. A pixel loses its way between scans, so 8 frames in one went less far than 6 in
+// two. Read backwards, each level sits so far along each curve, and a glide from one level to
+// another started as the difference, the ends 48. Pixels fresh from a grey refresh move far less
+// for black than that: from white the table's first guesses landed up to 0.38 light. Tuned on the
+// camera against an exact refresh of the same picture (a 7x7 grid of every level to every other),
+// each glide moved by its error over its measured slope, the next round was within 0.02 everywhere,
 // 0.007 out on average, and the one after within the measurement's 0.01. Frames at 170 Hz, from
 // level (row) to level (column), + black and - white.
 //
@@ -252,7 +257,8 @@ static constexpr SimpleWaveform SETTLE{
 // and 64 frames; from its black, 0.15, 0.52, 0.74, 0.81, 0.85, 0.88, 0.90, 0.91, 0.90 and 0.90.
 // White ticked from black stops short of a refreshed white, so a pixel ticked to white lands at
 // about 0.90 until a grey refresh settles it; glides to white reach it. Below black the curve is
-// held at 0, and past its top at 0.91. Both curves flatten after about 40 frames, so ticks go as far as they go.
+// held at 0, and past its top at 0.91. Both curves flatten after about 40 frames, so ticks go as
+// far as they go.
 static constexpr uint8_t FRAMES_170_HZ = 0x1C;
 static constexpr float GLIDE_CELSIUS = 18;
 static constexpr CrowPanel213V1_2::GlideTuning GLIDES{
@@ -579,7 +585,8 @@ void CrowPanel213V1_2::read_panel_temperature_() {
   this->cs_->digital_write(true);
   spi_device_release_bus(this->reader_);
   const int celsius = static_cast<int8_t>(reply.rx_data[0]);
-  // Before a power on it reads far out of range; anything far outside the sensor's span is a misread.
+  // Before a power on it reads far out of range; anything far outside the sensor's span is a
+  // misread.
   if (err != ESP_OK || celsius < -30 || celsius > 60) {
     ESP_LOGW(TAG, "Could not read the panel's temperature");
     return;
@@ -714,16 +721,60 @@ void CrowPanel213V1_2::prepare_for_sleep_(bool settled) {
 
 void CrowPanel213V1_2::reset_controllers_() {
   this->cancel_timeout("idle");
-  if (this->reset_pin_ != nullptr) {
-    this->reset_pin_->digital_write(false);
-    delay(2);
-    this->reset_pin_->digital_write(true);
-    delay(10);
+  this->pulse_reset_();
+  // Now and then, after the ESP was reflashed, the controller has held BUSY low through every
+  // hardware reset; only switching its power off clears that, so a controller still busy gets that.
+  if (!this->is_idle_() && this->power_pin_ != nullptr) {
+    ESP_LOGW(TAG, "The panel stayed busy after a reset; switching its power off for 2 s");
+    this->cut_power_(2000);
+    this->pulse_reset_();
+    if (!this->is_idle_())
+      ESP_LOGE(TAG, "The panel is still busy; check its cable");
   }
   this->ready_ = false;
   this->swapped_ = false;
   this->supplies_on_ = false;
+}
+
+void CrowPanel213V1_2::pulse_reset_() {
+  if (this->reset_pin_ != nullptr) {
+    this->reset_pin_->digital_write(false);
+    delay(10);
+    this->reset_pin_->digital_write(true);
+    delay(10);
+  }
   this->wait_idle_(100);
+}
+
+// Switches the panel's power off for ms. The switch cuts the panel's ground, so a line to it held
+// low hands it a ground back through its inputs' protection diodes and keeps it running: with every
+// line low, 30 s off left a stuck controller as it was, and with every line floating, 2 s cleared
+// it. So for the cut they all float, the SPI bus's taken from the peripheral, and after it they
+// come back, the bus's to the peripheral, with reset high as at a cold start.
+void CrowPanel213V1_2::cut_power_(uint32_t ms) {
+  const uint32_t clock_mux = REG_READ(GPIO_PIN_MUX_REG[PANEL_CLOCK]);
+  const uint32_t data_mux = REG_READ(GPIO_PIN_MUX_REG[PANEL_DATA]);
+  for (const gpio_num_t pin : {PANEL_CLOCK, PANEL_DATA}) {
+    esp_rom_gpio_pad_select_gpio(pin);
+    gpio_set_direction(pin, GPIO_MODE_INPUT);
+  }
+  GPIOPin *const lines[] = {this->reset_pin_, this->cs_, this->dc_pin_};
+  for (GPIOPin *pin : lines) {
+    if (pin != nullptr)
+      pin->pin_mode(gpio::FLAG_INPUT);
+  }
+  this->power_pin_->digital_write(false);
+  delay(ms);
+  REG_WRITE(GPIO_PIN_MUX_REG[PANEL_CLOCK], clock_mux);
+  REG_WRITE(GPIO_PIN_MUX_REG[PANEL_DATA], data_mux);
+  for (GPIOPin *pin : lines) {
+    if (pin != nullptr) {
+      pin->pin_mode(gpio::FLAG_OUTPUT);
+      pin->digital_write(true);
+    }
+  }
+  this->power_pin_->digital_write(true);
+  delay(50);
 }
 
 // Settling, waiting on BUSY, for a deep sleep that cannot wait for an update: only the pixels a

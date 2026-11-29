@@ -7,7 +7,7 @@
 namespace esphome::crowpanel_213_v1_2 {
 
 /**
- * ELECROW CrowPanel ESP32-S3 2.13" e-paper: 122x250, four or seven greys.
+ * ELECROW CrowPanel ESP32-S3 2.13" e-paper, hardware V1.2: 122x250, four or seven greys.
  * CrowPanelBase holds what the CrowPanel drivers share; this is the panel's controller.
  *
  * The controller answers as a black and white member of the 4.2"'s UC8276C family. Elecrow names
@@ -62,6 +62,10 @@ class CrowPanel213V1_2 : public crowpanel_epaper::CrowPanelBase {
   // A hardware reset, which switches the supplies off and the registers back to their defaults but
   // keeps the RAM.
   void reset_controllers_() override;
+  // A hardware reset pulse, then up to 100 ms for BUSY to say the controller is ready.
+  void pulse_reset_();
+  // The panel's power off for ms, every line to it floating, and back on.
+  void cut_power_(uint32_t ms);
   void settle_now_() override;
   void prepare_for_sleep_(bool settled) override;
   void setup_controllers_() override { this->add_reader_(); }

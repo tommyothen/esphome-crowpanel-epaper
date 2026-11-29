@@ -218,11 +218,11 @@ live mode animate on its own.
 - **CrowPanel 4.2".** V1.0 boards (SSD1683) are not supported, and its frame
   rate by temperature borrows the 5.79" panel's maker's curve until checked in
   a warm room.
-- **CrowPanel 2.13".** Older boards with an SSD1680 are not supported. Its frame
-  rate by temperature borrows the same curve, and it was tuned at 17 and 18 °C
-  only. With the logger at `VERBOSE`, its first update after boot hangs until the
-  driver's watchdog resets it; `DEBUG` and below are fine. See
-  [the 2.13" notes](crowpanel-213.md).
+- **CrowPanel 2.13".** Only V1.2 boards are supported; earlier ones with an
+  SSD1680 are not. Its frame rate by temperature borrows the same curve, and it
+  was tuned at 17 and 18 °C only. Now and then after a reflash its controller
+  ignores its reset, and the driver switches the panel off for 2 s to clear it,
+  so that boot takes 2 s longer. See [the 2.13" notes](crowpanel-213.md).
 - **Glides and live ticks** land near enough, not exact, until the next grey
   refresh settles them (on the 5.79" and the 2.13", the next full refresh). Text
   scrolling continuously smears on any of the panels because the ink needs 0.3 to 0.5 s to
