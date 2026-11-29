@@ -168,7 +168,7 @@ binary_sensor:
 font:
   - { file: "gfonts://Inter@700", id: f_count, size: 64, bpp: 2, glyphs: ["0123456789-"] }
   - { file: "gfonts://Inter@600", id: f_text, size: 14, bpp: 2, glyphsets: [GF_Latin_Core] }
-  - { file: "gfonts://Inter@500", id: f_small, size: 11, bpp: 2, glyphsets: [GF_Latin_Core] }
+  - { file: "gfonts://Inter@500", id: f_small, size: 10, bpp: 2, glyphsets: [GF_Latin_Core] }
 
 display:
   - platform: crowpanel_213_v1_2
@@ -193,15 +193,17 @@ display:
 
       const float s = id(last_ms) / 1000.0f;
       if (id(asleep))
-        it.print(8, 200, id(f_text), Color::BLACK, TextAlign::BASELINE_LEFT, "Asleep");
+        it.print(8, 196, id(f_text), Color::BLACK, TextAlign::BASELINE_LEFT, "Asleep");
       else if (id(last_kind) == demo::PARTIAL)
-        it.printf(8, 200, id(f_text), Color::BLACK, TextAlign::BASELINE_LEFT, "Partial %.2f s", s);
+        it.printf(8, 196, id(f_text), Color::BLACK, TextAlign::BASELINE_LEFT, "Partial %.2f s", s);
       else if (id(last_kind) == demo::GLIDE)
-        it.printf(8, 200, id(f_text), Color::BLACK, TextAlign::BASELINE_LEFT, "Glide %.2f s", s);
+        it.printf(8, 196, id(f_text), Color::BLACK, TextAlign::BASELINE_LEFT, "Glide %.2f s", s);
       else if (id(last_kind) == demo::GREY)
-        it.printf(8, 200, id(f_text), Color::BLACK, TextAlign::BASELINE_LEFT, "Grey %.2f s", s);
+        it.printf(8, 196, id(f_text), Color::BLACK, TextAlign::BASELINE_LEFT, "Grey %.2f s", s);
       else if (id(last_kind) == demo::WAKE)
-        it.printf(8, 200, id(f_text), Color::BLACK, TextAlign::BASELINE_LEFT, "Woke %.2f s", s);
+        it.printf(8, 196, id(f_text), Color::BLACK, TextAlign::BASELINE_LEFT, "Woke %.2f s", s);
 
-      it.print(8, 228, id(f_small), Color::BLACK, TextAlign::BASELINE_LEFT, "Dial count  Press glide");
-      it.print(8, 243, id(f_small), Color::BLACK, TextAlign::BASELINE_LEFT, "Menu greys  Exit sleep");
+      // What each control does, a line each: the panel is too narrow for two to a line.
+      static const char *const HELP[4] = {"Dial: count", "Press: glide or fast", "Menu: 4 or 7 greys", "Exit: sleep"};
+      for (int i = 0; i < 4; i++)
+        it.print(8, 213 + i * 11, id(f_small), Color::BLACK, TextAlign::BASELINE_LEFT, HELP[i]);
