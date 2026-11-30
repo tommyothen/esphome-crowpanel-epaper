@@ -13,7 +13,7 @@ that job well.
 
 Where this one differs, as far as I could find:
 
-- **Greys.** I could not find another driver for either board with greys. This
+- **Greys.** I could not find another driver for any of these boards with greys. This
   one has four or seven, tuned on each panel in perceptual lightness.
 - **Balance.** It records the drive its partial refreshes leave and cancels it,
   and checks its waveforms' balance when it compiles. I did not find that
@@ -21,7 +21,7 @@ Where this one differs, as far as I could find:
 - **Glides and live mode.** It changes greys without flashing, and can animate.
   The fastest refresh I found elsewhere is a whole bare 5.79" panel in about
   150 ms, on its own adapter rather than this board.
-- **ESPHome.** ESPHome's own drivers do not cover either board yet (as of
+- **ESPHome.** ESPHome's own drivers do not cover any of these boards yet (as of
   2026.11), which is part of why this one exists.
 
 Others do things this one does not, and one of them may suit you better:
@@ -42,7 +42,9 @@ Others do things this one does not, and one of them may suit you better:
   (`epd4in2_V2.py`), changed for these panels. Its permission notice is in
   [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 - **Elecrow:** the boards' pins, the 4.2"'s black and white refresh timing (20,
-  10 and 20 frames) and its voltages, from their demos and schematics.
+  10 and 20 frames) and its voltages, from their demos and schematics; and on
+  the 2.13", its controller's settings and the hint, in their swapping two
+  waveform tables every refresh, that its RAM banks swap.
 - **GxEPD2:** the 5.79"'s cascade bit (0x21's 0x10) and writing the picture to
   both RAM planes after a refresh. Ideas, not code.
 - **crowtides:** notes on the 5.79"'s two controllers.
@@ -58,6 +60,7 @@ Others do things this one does not, and one of them may suit you better:
 - Solomon Systech's SSD1683 datasheet, in Elecrow's repo above: the waveform format and the
   voltage tables
 - Elecrow's 4.2" demos, whose V1.2 code loads its own waveforms: <https://github.com/Elecrow-RD/CrowPanel-ESP32-4.2-E-paper-HMI-Display-with-400-300>
+- Elecrow's 2.13" demos, whose current code (`arduino-v1.2`) loads its own waveforms: <https://github.com/Elecrow-RD/CrowPanel-ESP32-2.13-E-paper-HMI-Display-with-122-250>
 - GxEPD2's SE0420NQ04, a UC8276C panel: <https://github.com/ZinggJM/GxEPD2/blob/master/src/other/GxEPD2_420_SE0420NQ04.cpp>
 - UltraChip's UC8276 datasheet (UC8276c_A0.6): the commands, the partial window and the timing
 

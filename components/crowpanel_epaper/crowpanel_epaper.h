@@ -55,8 +55,11 @@ class CrowPanelBase : public epaper_spi::EPaperBase {
   static constexpr size_t MAX_PLANE_ROW = 99;
   static constexpr uint16_t MAX_HEIGHT = 300;
 
-  CrowPanelBase(const char *name, uint16_t width, uint16_t height)
+  // width is the RAM's; visible_width, if less, how many of its columns the glass shows, from the
+  // first.
+  CrowPanelBase(const char *name, uint16_t width, uint16_t height, uint16_t visible_width = 0)
       : EPaperBase(name, width, height, nullptr, 0, display::DISPLAY_TYPE_GRAYSCALE),
+        visible_width_(visible_width != 0 ? visible_width : width),
         plane_row_(width / 8),
         bit_plane_(width / 8 * height) {
     this->row_width_ = width / 2;  // the buffer's row: 2 pixels a byte
@@ -66,6 +69,12 @@ class CrowPanelBase : public epaper_spi::EPaperBase {
 
   void setup() override;
   void loop() override;
+  int get_width() override {
+    return this->effective_transform_ & epaper_spi::SWAP_XY ? this->height_ : this->visible_width_;
+  }
+  int get_height() override {
+    return this->effective_transform_ & epaper_spi::SWAP_XY ? this->visible_width_ : this->height_;
+  }
   // While a tick runs, an update waits for it, and the latest frame wins.
   void update() override;
   void on_safe_shutdown() override;
@@ -135,6 +144,7 @@ class CrowPanelBase : public epaper_spi::EPaperBase {
   };
 
  protected:
+  const uint16_t visible_width_;  // the columns the glass shows
   // One refresh of an update; most updates are one, cancelling and seven greys add more.
   enum class Pass : uint8_t {
     PARTIAL,        // balanced, from cold

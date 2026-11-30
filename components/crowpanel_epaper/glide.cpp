@@ -380,8 +380,9 @@ void CrowPanelBase::build_tick_tables_() {
     const float light = e / 255.0f;
     const float b = curve_at(tuning.tick_black, curve_frames(tuning.tick_black, light) + this->tick_frames_ * speed);
     const float w = curve_at(tuning.tick_white, curve_frames(tuning.tick_white, light) + this->tick_frames_ * speed);
-    this->tick_black_[e] = static_cast<uint8_t>(std::lround(std::min(light, b) * 255));
-    this->tick_white_[e] = static_cast<uint8_t>(std::lround(std::max(light, w) * 255));
+    // A curve may dip below a refreshed black or rise past its white; the table holds 0 to 255.
+    this->tick_black_[e] = static_cast<uint8_t>(std::lround(std::clamp(std::min(light, b), 0.0f, 1.0f) * 255));
+    this->tick_white_[e] = static_cast<uint8_t>(std::lround(std::clamp(std::max(light, w), 0.0f, 1.0f) * 255));
   }
   for (int to = 0; to < 7; to++) {
     for (int now = 0; now < 256; now++) {
